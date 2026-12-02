@@ -121,6 +121,7 @@ func run(o *pushOpts, args []string, apply bool) error {
 	}
 	ctx := context.Background()
 	var errs []error
+	pushStore, saveMetadata := store.BatchSyncMetadata(st)
 	drifts := 0
 	for _, sc := range scopes {
 		fmt.Fprintln(stdout, sc)
@@ -149,12 +150,13 @@ func run(o *pushOpts, args []string, apply bool) error {
 				fmt.Fprintf(stdout, "  %-9s  %-6s  %-30s  %s\n", a.Op, kind.Short(), a.Name, describe(a, rem))
 			}
 			if apply && !o.dryRun {
-				if err := pusher.Apply(ctx, st, rc, sc, kind, acts); err != nil {
+				if err := pusher.Apply(ctx, pushStore, rc, sc, kind, acts); err != nil {
 					errs = append(errs, err)
 				}
 			}
 		}
 	}
+	errs = append(errs, saveMetadata())
 	if drifts > 0 {
 		errs = append(errs, fmt.Errorf("%d item(s) changed on GitHub since the last sync were skipped; rerun with --force to overwrite", drifts))
 	}

@@ -3,12 +3,16 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"os"
 	"path"
 	"strings"
 	"time"
 
+	"github.com/gopasspw/gitconfig"
 	"github.com/gopasspw/gopass/pkg/ctxutil"
+	"github.com/gopasspw/gopass/pkg/fsutil"
 	"github.com/gopasspw/gopass/pkg/gopass"
 	"github.com/gopasspw/gopass/pkg/gopass/api"
 )
@@ -191,12 +195,98 @@ func (g Gopass) setAll(items []Item) error {
 
 // SetMeta keeps Modified, which tracks the value only.
 func (g Gopass) SetMeta(kind Kind, scope, name string, meta Meta) error {
+	return g.setMeta(gopassCtx, kind, scope, name, meta)
+}
+
+func (g Gopass) setMeta(ctx context.Context, kind Kind, scope, name string, meta Meta) error {
 	it, err := g.lookupKind(kind, scope, name)
 	if err != nil {
 		return err
 	}
 	it.Meta = meta
-	return g.write(gopassCtx, it)
+	return g.write(ctx, it)
+}
+
+type syncMetadataBatch struct {
+	Store
+	updates []Item
+}
+
+func (b *syncMetadataBatch) SetMeta(kind Kind, scope, name string, meta Meta) error {
+	b.updates = append(b.updates, Item{Kind: kind, Scope: scope, Name: name, Meta: meta})
+	return nil
+}
+
+// BatchSyncMetadata lets a push save all its gopass metadata together.
+func BatchSyncMetadata(s Store) (Store, func() error) {
+	g, ok := s.(Gopass)
+	if !ok {
+		return s, func() error { return nil }
+	}
+	batch := &syncMetadataBatch{Store: s}
+	return batch, func() error { return g.saveSyncMetadata(batch.updates) }
+}
+
+func (g Gopass) saveSyncMetadata(updates []Item) error {
+	if len(updates) == 0 {
+		return nil
+	}
+	// Gopass commits in the mount of the entry being written. Group updates
+	// by the configured mount so each repository gets its own final write.
+	cfg := gitconfig.New()
+	cfg.Name = "gopass"
+	cfg.EnvPrefix = "GOPASS_CONFIG"
+	cfg.GlobalConfig = os.Getenv("GOPASS_CONFIG")
+	cfg.SystemConfig = "/etc/gopass/config"
+	cfg.LoadAll("")
+	if root := cfg.Get("mounts.path"); root != "" {
+		cfg.LoadAll(fsutil.CleanPath(root))
+	}
+	mounts := cfg.ListSubsections("mounts")
+	groups := make(map[string][]Item)
+	var errs []error
+	for _, update := range updates {
+		entry, err := entryName(update.Scope, update.Name)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		mount := ""
+		for _, alias := range mounts {
+			alias = strings.Trim(alias, "/\\")
+			if len(alias) > len(mount) && strings.HasPrefix(entry+"/", alias+"/") {
+				mount = alias
+			}
+		}
+		groups[mount] = append(groups[mount], update)
+	}
+	for _, batch := range groups {
+		errs = append(errs, g.writeSyncMetadata(batch))
+	}
+	return errors.Join(errs...)
+}
+
+func (g Gopass) writeSyncMetadata(updates []Item) error {
+	stage := ctxutil.WithGitCommit(gopassCtx, false)
+	commit := ctxutil.WithCommitMessage(gopassCtx, "gh sk: record GitHub sync metadata")
+	var lastStaged Item
+	var errs []error
+	last := len(updates) - 1
+	for _, update := range updates[:last] {
+		if err := g.setMeta(stage, update.Kind, update.Scope, update.Name, update.Meta); err != nil {
+			errs = append(errs, err)
+		} else {
+			lastStaged = update
+		}
+	}
+	update := updates[last]
+	err := g.setMeta(commit, update.Kind, update.Scope, update.Name, update.Meta)
+	// If the final entry failed, a successful earlier entry can still commit
+	// the metadata staged before the failure.
+	if err != nil && lastStaged.Name != "" {
+		errs = append(errs, g.setMeta(commit, lastStaged.Kind, lastStaged.Scope, lastStaged.Name, lastStaged.Meta))
+	}
+	return errors.Join(append(errs, err)...)
 }
 
 func (g Gopass) Delete(kind Kind, scope, name string) error {
