@@ -156,9 +156,9 @@ func (g Gopass) Get(kind Kind, scope, name string) (Item, error) {
 	return g.lookupKind(kind, scope, name)
 }
 
-func (g Gopass) Set(it Item) error { return g.set(gopassCtx, it) }
+func (g Gopass) Set(it Item) error { return g.set(gopassCtx, it, false) }
 
-func (g Gopass) set(ctx context.Context, it Item) error {
+func (g Gopass) set(ctx context.Context, it Item, copying bool) error {
 	old, err := g.lookup(it.Scope, it.Name)
 	if err != nil {
 		return err
@@ -166,7 +166,11 @@ func (g Gopass) set(ctx context.Context, it Item) error {
 	if it, err = merge(old, it); err != nil {
 		return err
 	}
-	it.Modified = time.Now()
+	writtenAt := time.Now()
+	if copying {
+		it.rebaseSyncTime(writtenAt)
+	}
+	it.Modified = writtenAt
 	return g.write(ctx, it)
 }
 
@@ -178,7 +182,7 @@ func (g Gopass) setAll(items []Item) error {
 		if i == len(items)-1 {
 			ctx = ctxutil.WithCommitMessage(gopassCtx, fmt.Sprintf("gh sk: save %d item(s)", len(items)))
 		}
-		if err := g.set(ctx, it); err != nil {
+		if err := g.set(ctx, it, true); err != nil {
 			return err
 		}
 	}

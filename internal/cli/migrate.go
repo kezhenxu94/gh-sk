@@ -3,7 +3,6 @@ package cli
 import (
 	"errors"
 	"fmt"
-	"time"
 
 	"github.com/spf13/cobra"
 
@@ -75,10 +74,6 @@ Items already in the destination with a different value are skipped unless
 					return err
 				}
 				if op == "copied" || op == "replaced" {
-					if !it.ChangedSinceSync() {
-						// The destination stamps its own modification time.
-						it.Meta.SyncedAt = time.Now()
-					}
 					writes = append(writes, it)
 				}
 				lines = append(lines, fmt.Sprintf("  %-8s  %-6s  %s/%s\n", op, it.Kind.Short(), it.Scope, it.Name))

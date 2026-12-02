@@ -69,17 +69,26 @@ type Store interface {
 	Delete(kind Kind, scope, name string) error
 }
 
-// SetAll calls Set for each item; gopass commits (and pushes) them once.
+// SetAll copies items with their sync state. Gopass commits and pushes once.
 func SetAll(s Store, items []Item) error {
 	if b, ok := s.(interface{ setAll([]Item) error }); ok {
 		return b.setAll(items)
 	}
 	for _, it := range items {
+		it.rebaseSyncTime(time.Now())
 		if err := s.Set(it); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// rebaseSyncTime keeps a synced item clean when the destination stamps its own
+// modification time. Call it at the write, since preparing the batch can take time.
+func (it *Item) rebaseSyncTime(writtenAt time.Time) {
+	if !it.ChangedSinceSync() {
+		it.Meta.SyncedAt = writtenAt
+	}
 }
 
 var nameRe = regexp.MustCompile(`^[A-Z_][A-Z0-9_]*$`)

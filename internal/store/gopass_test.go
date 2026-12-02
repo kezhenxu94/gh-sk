@@ -112,7 +112,12 @@ func TestGopass(t *testing.T) {
 		return n
 	}
 	n := commits()
-	if err := SetAll(g, []Item{{Kind: Secret, Scope: "github.com/b", Name: "A", Value: "a"}, {Kind: Variable, Scope: "github.com/b", Name: "B", Value: "b"}}); err != nil {
+	lastSync := time.Now().Add(-time.Hour).UTC().Truncate(time.Second)
+	meta := Meta{SyncedAt: lastSync, GitHubUpdatedAt: lastSync}
+	if err := SetAll(g, []Item{
+		{Kind: Secret, Scope: "github.com/b", Name: "A", Value: "a", Meta: meta, Modified: lastSync},
+		{Kind: Variable, Scope: "github.com/b", Name: "B", Value: "b", Meta: meta, Modified: lastSync.Add(time.Minute)},
+	}); err != nil {
 		t.Fatal(err)
 	}
 	if got := commits() - n; got != 1 {
@@ -121,8 +126,11 @@ func TestGopass(t *testing.T) {
 	if out, _ := exec.Command("git", "-C", dir, "status", "--porcelain").Output(); len(out) != 0 {
 		t.Errorf("SetAll left uncommitted changes: %q", out)
 	}
-	if it, err := g.Get(Variable, "github.com/b", "B"); err != nil || it.Value != "b" {
-		t.Errorf("B = %q, %v", it.Value, err)
+	if it, err := g.Get(Secret, "github.com/b", "A"); err != nil || it.Value != "a" || it.ChangedSinceSync() || !it.Meta.GitHubUpdatedAt.Equal(lastSync) {
+		t.Errorf("copy did not preserve A's value and synced state: %+v, %v", it, err)
+	}
+	if it, err := g.Get(Variable, "github.com/b", "B"); err != nil || it.Value != "b" || !it.ChangedSinceSync() || !it.Meta.GitHubUpdatedAt.Equal(lastSync) {
+		t.Errorf("copy did not preserve B's value and modified state: %+v, %v", it, err)
 	}
 
 	if err := g.Set(Item{Kind: Secret, Scope: "github.com/../..", Name: "X", Value: "v"}); err == nil {
