@@ -287,3 +287,25 @@ func TestGopass(t *testing.T) {
 		t.Error("Set outside the gh-sk prefix should fail")
 	}
 }
+
+// An entry that cannot be decrypted (e.g. encrypted only to another machine's
+// key) breaks listing its own scope, never other scopes.
+func TestGopassListSkipsOtherScopes(t *testing.T) {
+	g, dir := newTestGopass(t)
+	if err := g.Set(Item{Kind: Secret, Scope: "github.com/o/r", Name: "OK", Value: "v"}); err != nil {
+		t.Fatal(err)
+	}
+	bad := filepath.Join(dir, "gh-sk/github.com/o/other/BAD.gpg")
+	if err := os.MkdirAll(filepath.Dir(bad), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(bad, []byte("not encrypted to us"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if items, err := g.List(Secret, "github.com/o/r"); err != nil || len(items) != 1 || items[0].Name != "OK" {
+		t.Errorf("List(github.com/o/r) = %+v, %v", items, err)
+	}
+	if _, err := g.List(Secret, "github.com/o"); err == nil {
+		t.Error("List(github.com/o) should fail on the undecryptable child entry")
+	}
+}

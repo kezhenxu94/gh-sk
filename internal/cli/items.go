@@ -120,15 +120,11 @@ func scopePrefix(args []string, all bool) (string, error) {
 func listAll(s store.Store, prefix string) ([]store.Item, error) {
 	var all []store.Item
 	for _, k := range []store.Kind{store.Secret, store.Variable} {
-		items, err := s.List(k)
+		items, err := s.List(k, prefix)
 		if err != nil {
 			return nil, err
 		}
-		for _, it := range items {
-			if prefix == "" || it.Scope == prefix || strings.HasPrefix(it.Scope, prefix+"/") {
-				all = append(all, it)
-			}
-		}
+		all = append(all, items...)
 	}
 	sort.Slice(all, func(i, j int) bool {
 		if all[i].Scope != all[j].Scope {

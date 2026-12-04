@@ -33,12 +33,12 @@ type Memory struct {
 
 func NewMemory() *Memory { return &Memory{items: map[[2]string]Item{}} }
 
-func (m *Memory) List(kind Kind) ([]Item, error) {
+func (m *Memory) List(kind Kind, prefix string) ([]Item, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	var items []Item
 	for _, it := range m.items {
-		if it.Kind == kind {
+		if it.Kind == kind && InScope(it.Scope, prefix) {
 			it.Value = ""
 			items = append(items, it)
 		}

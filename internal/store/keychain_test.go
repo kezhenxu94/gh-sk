@@ -19,7 +19,7 @@ func TestKeychain(t *testing.T) {
 	scope := "github.com/gh-sk-test/" + strings.ToLower(strings.ReplaceAll(t.Name(), "/", "-")) + "-" + time.Now().Format("150405.000000")
 	t.Cleanup(func() {
 		for _, k := range []Kind{Secret, Variable} {
-			items, _ := Keychain{}.List(k)
+			items, _ := Keychain{}.List(k, scope)
 			for _, it := range items {
 				if it.Scope == scope {
 					_ = Keychain{}.Delete(k, it.Scope, it.Name)

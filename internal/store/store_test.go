@@ -51,7 +51,7 @@ func testStore(t *testing.T, s Store, scope string) {
 	}
 	listed := func(kind Kind) map[string]Item {
 		t.Helper()
-		items, err := s.List(kind)
+		items, err := s.List(kind, scope)
 		if err != nil {
 			t.Fatal(err)
 		}

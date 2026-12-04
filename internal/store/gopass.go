@@ -133,15 +133,17 @@ func (g Gopass) write(ctx context.Context, it Item) error {
 	return nil
 }
 
-// List decrypts every entry, as kind and metadata are encrypted with the value.
-func (g Gopass) List(kind Kind) ([]Item, error) {
+// List decrypts the entries of the scope prefix, as kind and metadata are encrypted with the value.
+// Scope is filtered by entry name first, so entries of other scopes are never decrypted.
+func (g Gopass) List(kind Kind, prefix string) ([]Item, error) {
 	names, err := g.s.List(gopassCtx)
 	if err != nil {
 		return nil, fmt.Errorf("list gopass entries: %w", err)
 	}
 	var items []Item
 	for _, n := range names {
-		if !strings.HasPrefix(n, gopassPrefix) {
+		rel, ok := strings.CutPrefix(n, gopassPrefix)
+		if !ok || !InScope(path.Dir(rel), prefix) {
 			continue
 		}
 		it, err := g.read(n)

@@ -196,7 +196,7 @@ func TestSetValidation(t *testing.T) {
 			t.Errorf("gh sk %v should fail", args)
 		}
 	}
-	if items, _ := h.st.List(store.Secret); len(items) != 0 {
+	if items, _ := h.st.List(store.Secret, ""); len(items) != 0 {
 		t.Fatalf("invalid sets stored %+v", items)
 	}
 

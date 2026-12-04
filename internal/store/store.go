@@ -56,8 +56,9 @@ func (it Item) ChangedSinceSync() bool {
 var ErrNotFound = errors.New("not found")
 
 type Store interface {
-	// List returns items of the given kind without values (no keychain prompt; gopass decrypts but drops them).
-	List(kind Kind) ([]Item, error)
+	// List returns items of the given kind in scope prefix and its children (all scopes when prefix is ""),
+	// without values (no keychain prompt; gopass decrypts only those entries but drops the values).
+	List(kind Kind, prefix string) ([]Item, error)
 	Get(kind Kind, scope, name string) (Item, error)
 	// Set writes value and meta. It keeps the GitHubUpdatedAt (so drift is
 	// still detected) and, when none is given, the visibility of an existing
@@ -100,4 +101,9 @@ func NormalizeName(name string) (string, error) {
 		return "", fmt.Errorf("invalid name %q: use letters, digits and _, not starting with a digit or GITHUB_", name)
 	}
 	return n, nil
+}
+
+// InScope reports whether scope is prefix or one of its children; every scope is in prefix "".
+func InScope(scope, prefix string) bool {
+	return prefix == "" || scope == prefix || strings.HasPrefix(scope, prefix+"/")
 }

@@ -65,7 +65,7 @@ func targetScopes(args []string, all bool) ([]scope.Scope, error) {
 
 // localItems returns the local items of one exact scope; variable values are loaded.
 func localItems(kind store.Kind, sc scope.Scope) ([]store.Item, error) {
-	all, err := st.List(kind)
+	all, err := st.List(kind, sc.String())
 	if err != nil {
 		return nil, err
 	}

@@ -83,7 +83,7 @@ type fakeStore struct {
 	items map[string]store.Item
 }
 
-func (f *fakeStore) List(store.Kind) ([]store.Item, error) { return nil, nil }
+func (f *fakeStore) List(store.Kind, string) ([]store.Item, error) { return nil, nil }
 func (f *fakeStore) Get(_ store.Kind, _, name string) (store.Item, error) {
 	return f.items[name], nil
 }

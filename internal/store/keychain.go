@@ -38,7 +38,7 @@ func encodeMeta(m Meta) string {
 	return string(b)
 }
 
-func (Keychain) List(kind Kind) ([]Item, error) {
+func (Keychain) List(kind Kind, prefix string) ([]Item, error) {
 	q := keychain.NewItem()
 	q.SetSecClass(keychain.SecClassGenericPassword)
 	q.SetDescription(string(kind))
@@ -50,8 +50,8 @@ func (Keychain) List(kind Kind) ([]Item, error) {
 	}
 	items := make([]Item, 0, len(res))
 	for _, r := range res {
-		if r.Description == string(kind) {
-			items = append(items, toItem(r))
+		if it := toItem(r); r.Description == string(kind) && InScope(it.Scope, prefix) {
+			items = append(items, it)
 		}
 	}
 	return items, nil
