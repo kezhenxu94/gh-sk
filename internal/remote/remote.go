@@ -8,8 +8,10 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
+	gh "github.com/cli/go-gh/v2"
 	"github.com/cli/go-gh/v2/pkg/auth"
 	"github.com/google/go-github/v93/github"
 	"golang.org/x/crypto/nacl/box"
@@ -37,10 +39,17 @@ type Client struct {
 	gh *github.Client
 }
 
-// Token returns the token gh uses for github.com (GH_TOKEN, GITHUB_TOKEN, gh config or keyring).
+// Token returns the token gh uses for github.com: GH_TOKEN, GITHUB_TOKEN or gh config,
+// then `gh auth token`. The latter follows the active account of GH_CONFIG_DIR, unlike
+// go-gh's `--secure-storage` fallback, which reads a keyring entry shared by all config dirs.
 func Token() (string, error) {
-	if t, _ := auth.TokenForHost("github.com"); t != "" {
+	if t, _ := auth.TokenFromEnvOrConfig("github.com"); t != "" {
 		return t, nil
+	}
+	if out, _, err := gh.Exec("auth", "token", "--hostname", "github.com"); err == nil {
+		if t := strings.TrimSpace(out.String()); t != "" {
+			return t, nil
+		}
 	}
 	return "", errors.New("no GitHub token: run `gh auth login` or set GH_TOKEN")
 }
