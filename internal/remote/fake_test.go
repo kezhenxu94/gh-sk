@@ -42,7 +42,7 @@ type fakeEntry struct {
 }
 
 var (
-	apiRe  = regexp.MustCompile(`^/(repos/[^/]+/[^/]+/actions|orgs/[^/]+/actions|repos/[^/]+/[^/]+/environments/[^/]+)/(secrets|variables)(?:/([^/]+))?$`)
+	apiRe  = regexp.MustCompile(`^/(repos/[^/]+/[^/]+/(?:actions|dependabot)|orgs/[^/]+/(?:actions|dependabot)|repos/[^/]+/[^/]+/environments/[^/]+)/(secrets|variables)(?:/([^/]+))?$`)
 	repoRe = regexp.MustCompile(`^/repos/([^/]+)/([^/]+)$`)
 )
 

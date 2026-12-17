@@ -38,6 +38,7 @@ func orgMeta(sc scope.Scope, visibility string, repos []string) (store.Meta, err
 
 func setCmd() *cobra.Command {
 	var isVar bool
+	var app string
 	var visibility, body string
 	var repos []string
 	c := &cobra.Command{
@@ -45,7 +46,11 @@ func setCmd() *cobra.Command {
 		Short: "Store a secret (or variable) in the local store; value from --body, a hidden prompt or stdin",
 		Args:  cobra.RangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			sc, name, err := scopeAndName(args)
+			sc, name, err := scopeAndName(args, app)
+			if err != nil {
+				return err
+			}
+			kind, err := kindOf(sc, isVar)
 			if err != nil {
 				return err
 			}
@@ -62,7 +67,6 @@ func setCmd() *cobra.Command {
 			if value == "" {
 				return errors.New("empty value: pushing it would wipe the value on GitHub")
 			}
-			kind := kindOf(isVar)
 			if err := st.Set(store.Item{Kind: kind, Scope: sc.String(), Name: name, Meta: meta, Value: value}); err != nil {
 				return err
 			}
@@ -74,21 +78,27 @@ func setCmd() *cobra.Command {
 	c.Flags().StringVarP(&body, "body", "b", "", "the value (visible in shell history; omit to be prompted or pipe via stdin)")
 	c.Flags().StringVar(&visibility, "visibility", "", "org scopes: all, private (default on GitHub) or selected")
 	c.Flags().StringSliceVar(&repos, "repos", nil, "org scopes with --visibility selected: repository names")
+	addAppFlag(c, &app)
 	return c
 }
 
 func getCmd() *cobra.Command {
 	var isVar bool
+	var app string
 	c := &cobra.Command{
 		Use:   "get [scope] NAME",
 		Short: "Print a value from the local store",
 		Args:  cobra.RangeArgs(1, 2),
 		RunE: func(_ *cobra.Command, args []string) error {
-			sc, name, err := scopeAndName(args)
+			sc, name, err := scopeAndName(args, app)
 			if err != nil {
 				return err
 			}
-			it, err := st.Get(kindOf(isVar), sc.String(), name)
+			kind, err := kindOf(sc, isVar)
+			if err != nil {
+				return err
+			}
+			it, err := st.Get(kind, sc.String(), name)
 			if err != nil {
 				return err
 			}
@@ -97,22 +107,20 @@ func getCmd() *cobra.Command {
 		},
 	}
 	c.Flags().BoolVar(&isVar, "var", false, "get an Actions variable instead of a secret")
+	addAppFlag(c, &app)
 	return c
 }
 
 // scopePrefix returns the scope argument (default: the current repo), or "" with --all.
-func scopePrefix(args []string, all bool) (string, error) {
+func scopePrefix(args []string, all bool, app string) (string, error) {
 	if all {
-		if len(args) > 0 {
-			return "", errors.New("--all takes no scope argument")
-		}
-		return "", nil
+		return "", checkAll(args, app)
 	}
 	sArg := ""
 	if len(args) == 1 {
 		sArg = args[0]
 	}
-	sc, err := resolveScope(sArg)
+	sc, err := resolveScope(sArg, app)
 	return sc.String(), err
 }
 
@@ -137,12 +145,13 @@ func listAll(s store.Store, prefix string) ([]store.Item, error) {
 
 func lsCmd() *cobra.Command {
 	var all bool
+	var app string
 	c := &cobra.Command{
 		Use:   "ls [scope]",
 		Short: "List stored names (never values) of a scope and its children; defaults to the current repo",
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
-			prefix, err := scopePrefix(args, all)
+			prefix, err := scopePrefix(args, all, app)
 			if err != nil {
 				return err
 			}
@@ -178,21 +187,26 @@ func lsCmd() *cobra.Command {
 		},
 	}
 	c.Flags().BoolVar(&all, "all", false, "list every scope stored in the local store")
+	addAppFlag(c, &app)
 	return c
 }
 
 func rmCmd() *cobra.Command {
 	var isVar, alsoRemote bool
+	var app string
 	c := &cobra.Command{
 		Use:   "rm [scope] NAME",
 		Short: "Delete from the local store (and from GitHub with --remote)",
 		Args:  cobra.RangeArgs(1, 2),
 		RunE: func(_ *cobra.Command, args []string) error {
-			sc, name, err := scopeAndName(args)
+			sc, name, err := scopeAndName(args, app)
 			if err != nil {
 				return err
 			}
-			kind := kindOf(isVar)
+			kind, err := kindOf(sc, isVar)
+			if err != nil {
+				return err
+			}
 			if alsoRemote {
 				rc, err := newRemote()
 				if err != nil {
@@ -216,11 +230,13 @@ func rmCmd() *cobra.Command {
 	}
 	c.Flags().BoolVar(&isVar, "var", false, "delete an Actions variable instead of a secret")
 	c.Flags().BoolVar(&alsoRemote, "remote", false, "also delete it on GitHub")
+	addAppFlag(c, &app)
 	return c
 }
 
 func importCmd() *cobra.Command {
 	var isVar bool
+	var app string
 	var file string
 	c := &cobra.Command{
 		Use:   "import [scope] -f FILE",
@@ -231,7 +247,11 @@ func importCmd() *cobra.Command {
 			if len(args) == 1 {
 				sArg = args[0]
 			}
-			sc, err := resolveScope(sArg)
+			sc, err := resolveScope(sArg, app)
+			if err != nil {
+				return err
+			}
+			kind, err := kindOf(sc, isVar)
 			if err != nil {
 				return err
 			}
@@ -252,7 +272,6 @@ func importCmd() *cobra.Command {
 				}
 				normalized[name] = v
 			}
-			kind := kindOf(isVar)
 			for name, v := range normalized {
 				if v == "" {
 					// Never store blanks: syncing them would wipe the value on GitHub.
@@ -270,5 +289,6 @@ func importCmd() *cobra.Command {
 	c.Flags().BoolVar(&isVar, "var", false, "import as Actions variables instead of secrets")
 	c.Flags().StringVarP(&file, "file", "f", "", "dotenv file to import")
 	_ = c.MarkFlagRequired("file")
+	addAppFlag(c, &app)
 	return c
 }

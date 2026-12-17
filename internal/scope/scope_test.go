@@ -13,14 +13,20 @@ func TestParse(t *testing.T) {
 		"github.com/o/r":          {Org: "o", Repo: "r"},
 		"o/r/":                    {Org: "o", Repo: "r"},
 		"github.com/o/r/env/prod": {Org: "o", Repo: "r", Env: "prod"},
+		"o/@dependabot":           {Org: "o", Dependabot: true},
+		"o/r/@dependabot":         {Org: "o", Repo: "r", Dependabot: true},
+		"o/r/env/@dependabot":     {Org: "o", Repo: "r", Env: "@dependabot"},
 	}
 	for in, want := range ok {
 		got, err := Parse(in)
 		if err != nil || got != want {
 			t.Errorf("Parse(%q) = %+v, %v; want %+v", in, got, err, want)
 		}
+		if back, err := Parse(want.String()); err != nil || back != want {
+			t.Errorf("Parse(%q) = %+v, %v; want %+v", want, back, err, want)
+		}
 	}
-	for _, in := range []string{"", "github.com/", "o//r", "o/r/x", "o/r/env", "o/r/env/p/x"} {
+	for _, in := range []string{"", "github.com/", "o//r", "o/r/x", "o/r/env", "o/r/env/p/x", "o/r/env/p/@dependabot"} {
 		if _, err := Parse(in); err == nil {
 			t.Errorf("Parse(%q) should fail", in)
 		}

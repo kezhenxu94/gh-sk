@@ -1,4 +1,4 @@
-// Package remote talks to the GitHub REST API for Actions secrets and variables.
+// Package remote talks to the GitHub REST API for Actions and Dependabot secrets and Actions variables.
 package remote
 
 import (
@@ -89,6 +89,10 @@ func (c *Client) ListSecrets(ctx context.Context, s scope.Scope) (map[string]Ent
 		var resp *github.Response
 		var err error
 		switch {
+		case s.Dependabot && s.IsOrg():
+			res, resp, err = c.gh.Dependabot.ListOrgSecrets(ctx, s.Org, opts)
+		case s.Dependabot:
+			res, resp, err = c.gh.Dependabot.ListRepoSecrets(ctx, s.Org, s.Repo, opts)
 		case s.IsOrg():
 			res, resp, err = c.gh.Actions.ListOrgSecrets(ctx, s.Org, opts)
 		case s.IsEnv():
@@ -113,6 +117,10 @@ func (c *Client) publicKey(ctx context.Context, s scope.Scope) (*github.PublicKe
 	var pk *github.PublicKey
 	var err error
 	switch {
+	case s.Dependabot && s.IsOrg():
+		pk, _, err = c.gh.Dependabot.GetOrgPublicKey(ctx, s.Org)
+	case s.Dependabot:
+		pk, _, err = c.gh.Dependabot.GetRepoPublicKey(ctx, s.Org, s.Repo)
 	case s.IsOrg():
 		pk, _, err = c.gh.Actions.GetOrgPublicKey(ctx, s.Org)
 	case s.IsEnv():
@@ -174,7 +182,13 @@ func (c *Client) PutSecret(ctx context.Context, s scope.Scope, name, value strin
 				return err
 			}
 		}
-		_, err = c.gh.Actions.CreateOrUpdateOrgSecret(ctx, s.Org, name, req)
+		if s.Dependabot {
+			_, err = c.gh.Dependabot.CreateOrUpdateOrgSecret(ctx, s.Org, name, req)
+		} else {
+			_, err = c.gh.Actions.CreateOrUpdateOrgSecret(ctx, s.Org, name, req)
+		}
+	case s.Dependabot:
+		_, err = c.gh.Dependabot.CreateOrUpdateRepoSecret(ctx, s.Org, s.Repo, name, github.SecretRequest{KeyID: pk.GetKeyID(), EncryptedValue: enc})
 	case s.IsEnv():
 		_, err = c.gh.Actions.CreateOrUpdateEnvSecret(ctx, s.Org, s.Repo, s.Env, name, github.SecretRequest{KeyID: pk.GetKeyID(), EncryptedValue: enc})
 	default:
@@ -186,6 +200,10 @@ func (c *Client) PutSecret(ctx context.Context, s scope.Scope, name, value strin
 func (c *Client) DeleteSecret(ctx context.Context, s scope.Scope, name string) error {
 	var err error
 	switch {
+	case s.Dependabot && s.IsOrg():
+		_, err = c.gh.Dependabot.DeleteOrgSecret(ctx, s.Org, name)
+	case s.Dependabot:
+		_, err = c.gh.Dependabot.DeleteRepoSecret(ctx, s.Org, s.Repo, name)
 	case s.IsOrg():
 		_, err = c.gh.Actions.DeleteOrgSecret(ctx, s.Org, name)
 	case s.IsEnv():

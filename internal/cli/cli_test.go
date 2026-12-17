@@ -689,3 +689,62 @@ func TestMigrate(t *testing.T) {
 		t.Error("migrating a backend to itself should fail")
 	}
 }
+
+func TestAppDependabot(t *testing.T) {
+	h := setup(t)
+	const dep = repo + "/@dependabot"
+	h.mustRun("set", "TOKEN", "-b", "actions")
+	h.mustRun("set", "TOKEN", "-b", "dependabot", "--app", "dependabot")
+	if got := h.mustRun("get", "TOKEN"); got != "actions\n" {
+		t.Errorf("actions value = %q", got)
+	}
+	if got := h.mustRun("get", "o/r", "TOKEN", "-a", "dependabot"); got != "dependabot\n" {
+		t.Errorf("dependabot value = %q", got)
+	}
+
+	// Only the requested app is pushed; --all covers both.
+	h.mustRun("push", "--app", "dependabot")
+	if h.rc.secrets[dep]["TOKEN"].Value != "dependabot" || len(h.rc.secrets[repo]) != 0 {
+		t.Errorf("after push --app dependabot: %v", h.rc.secrets)
+	}
+	h.mustRun("push", "--all")
+	if h.rc.secrets[repo]["TOKEN"].Value != "actions" {
+		t.Errorf("after push --all: %v", h.rc.secrets)
+	}
+	if out := h.mustRun("status", "--app", "dependabot"); !strings.Contains(out, dep) || !strings.Contains(out, "ok") {
+		t.Errorf("status = %q", out)
+	}
+
+	h.rc.put(h.rc.secrets, dep, "OTHER", "x")
+	f := filepath.Join(t.TempDir(), "s.env")
+	h.mustRun("pull", "--app", "dependabot", "-f", f)
+	if b, _ := os.ReadFile(f); !strings.Contains(string(b), "OTHER=") || !strings.Contains(string(b), "import "+dep) {
+		t.Errorf("template = %q", b)
+	}
+
+	h.mustRun("rm", "TOKEN", "--remote", "--app", "dependabot")
+	if _, ok := h.rc.secrets[dep]["TOKEN"]; ok || h.rc.secrets[repo]["TOKEN"].Value != "actions" {
+		t.Errorf("after rm: %v", h.rc.secrets)
+	}
+
+	// An Actions variable of the same name must never be touched through --app dependabot.
+	h.rc.put(h.rc.vars, repo, "V", "x")
+	for _, args := range [][]string{
+		{"rm", "V", "--var", "--remote", "--app", "dependabot"},
+		{"set", "V", "--var", "-b", "x", "--app", "dependabot"},
+		{"push", "--vars-only", "--app", "dependabot"},
+		{"pull", "--app", "dependabot"},
+		{"push", "--all", "--app", "dependabot"},
+		{"ls", "--all", "--app", "dependabot"},
+		{"ls", "o/r/env/prod", "--app", "dependabot"},
+		{"ls", "o/r/@dependabot", "--app", "actions"},
+		{"ls", "--app", "codespaces"},
+	} {
+		if err := h.run(args...); err == nil {
+			t.Errorf("gh sk %s should fail", strings.Join(args, " "))
+		}
+	}
+	if _, ok := h.rc.vars[repo]["V"]; !ok {
+		t.Error("Actions variable was deleted")
+	}
+}

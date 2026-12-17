@@ -3,6 +3,7 @@ package cli
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -32,9 +33,9 @@ func newRoot() *cobra.Command {
 	root := &cobra.Command{
 		Use:         "sk",
 		Annotations: map[string]string{cobra.CommandDisplayNameAnnotation: "gh sk"},
-		Short:       "Keep GitHub Actions secrets and variables in the macOS Keychain or gopass and push them to GitHub",
-		Long: `gh sk stores GitHub Actions secrets and variables locally under GitHub-like
-scopes and pushes them to GitHub.
+		Short:       "Keep GitHub Actions and Dependabot secrets and Actions variables in the macOS Keychain or gopass and push them to GitHub",
+		Long: `gh sk stores GitHub Actions secrets and variables, and Dependabot secrets,
+locally under GitHub-like scopes and pushes them to GitHub.
 
 Storage: the macOS Keychain by default on macOS, gopass (or a pass store)
 elsewhere. Set GH_SK_STORE=gopass (or keychain) to choose.
@@ -43,6 +44,7 @@ Scopes:
   github.com/<org>                          organization
   github.com/<org>/<repo>                   repository
   github.com/<org>/<repo>/env/<environment> environment
+  github.com/<org>[/<repo>]/@dependabot     Dependabot secrets; same as --app dependabot
 The github.com/ prefix is optional. When the scope is omitted, it is the
 current repository, resolved like gh does (GH_REPO, gh repo set-default,
 then the git remotes).`,
@@ -65,28 +67,55 @@ func Execute() {
 	}
 }
 
-func kindOf(isVar bool) store.Kind {
-	if isVar {
-		return store.Variable
+var errDependabotVars = errors.New("Dependabot has no variables, only secrets")
+
+func kindOf(sc scope.Scope, isVar bool) (store.Kind, error) {
+	if !isVar {
+		return store.Secret, nil
 	}
-	return store.Secret
+	if sc.Dependabot {
+		return "", errDependabotVars
+	}
+	return store.Variable, nil
 }
 
-// resolveScope parses s, or falls back to the git origin remote when empty.
-func resolveScope(s string) (scope.Scope, error) {
+func addAppFlag(c *cobra.Command, app *string) {
+	c.Flags().StringVarP(app, "app", "a", "", "application the secrets are for: actions (default) or dependabot")
+}
+
+// resolveScope parses s, or falls back to the git origin remote when empty, and applies --app.
+func resolveScope(s, app string) (scope.Scope, error) {
+	var sc scope.Scope
+	var err error
 	if s == "" {
-		return scope.Current()
+		sc, err = scope.Current()
+	} else {
+		sc, err = scope.Parse(s)
 	}
-	return scope.Parse(s)
+	if err != nil {
+		return sc, err
+	}
+	return sc.WithApp(app)
+}
+
+// checkAll rejects what cannot be combined with --all, which covers every scope of every app.
+func checkAll(args []string, app string) error {
+	if len(args) > 0 {
+		return errors.New("--all takes no scope argument")
+	}
+	if app != "" {
+		return errors.New("--all covers every app; it cannot be combined with --app")
+	}
+	return nil
 }
 
 // scopeAndName handles the "[scope] NAME" argument form.
-func scopeAndName(args []string) (scope.Scope, string, error) {
+func scopeAndName(args []string, app string) (scope.Scope, string, error) {
 	sArg, name := "", args[len(args)-1]
 	if len(args) == 2 {
 		sArg = args[0]
 	}
-	sc, err := resolveScope(sArg)
+	sc, err := resolveScope(sArg, app)
 	if err != nil {
 		return sc, "", err
 	}

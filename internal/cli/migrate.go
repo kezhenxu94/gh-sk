@@ -13,7 +13,7 @@ import (
 var openStore = store.Open
 
 func migrateCmd() *cobra.Command {
-	var from, to string
+	var from, to, app string
 	var all, force bool
 	c := &cobra.Command{
 		Use:   "migrate [scope] --from BACKEND --to BACKEND",
@@ -34,7 +34,7 @@ Items already in the destination with a different value are skipped unless
 			if from == to {
 				return errors.New("--from and --to must be different backends")
 			}
-			prefix, err := scopePrefix(args, all)
+			prefix, err := scopePrefix(args, all, app)
 			if err != nil {
 				return err
 			}
@@ -97,5 +97,6 @@ Items already in the destination with a different value are skipped unless
 	c.Flags().BoolVar(&force, "force", false, "overwrite items whose value differs in the destination")
 	_ = c.MarkFlagRequired("from")
 	_ = c.MarkFlagRequired("to")
+	addAppFlag(c, &app)
 	return c
 }

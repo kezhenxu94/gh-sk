@@ -39,7 +39,7 @@ func dotenvLine(name, value string) string {
 
 func exportCmd() *cobra.Command {
 	var isVar bool
-	var file string
+	var app, file string
 	c := &cobra.Command{
 		Use:   "export [scope] -f FILE",
 		Short: "Write the scope's local values to a new dotenv file (plaintext; prefer `gh sk exec`)",
@@ -49,11 +49,14 @@ func exportCmd() *cobra.Command {
 			if len(args) == 1 {
 				sArg = args[0]
 			}
-			sc, err := resolveScope(sArg)
+			sc, err := resolveScope(sArg, app)
 			if err != nil {
 				return err
 			}
-			kind := kindOf(isVar)
+			kind, err := kindOf(sc, isVar)
+			if err != nil {
+				return err
+			}
 			items, err := itemsWithValues(kind, sc)
 			if err != nil {
 				return err
@@ -86,6 +89,7 @@ func exportCmd() *cobra.Command {
 	c.Flags().BoolVar(&isVar, "var", false, "export Actions variables instead of secrets")
 	c.Flags().StringVarP(&file, "file", "f", "", "new dotenv file to write")
 	_ = c.MarkFlagRequired("file")
+	addAppFlag(c, &app)
 	return c
 }
 
@@ -125,7 +129,8 @@ func hasKey(m map[string]string, k string) bool {
 }
 
 func execCmd() *cobra.Command {
-	return &cobra.Command{
+	var app string
+	c := &cobra.Command{
 		Use:   "exec [scope] -- COMMAND [ARGS...]",
 		Short: "Run a command with the scope's secrets and variables as environment variables",
 		Long: `Run a command with the scope's secrets and variables as environment variables.
@@ -145,7 +150,7 @@ org-level items, inner scopes overriding outer ones. Nesting ignores org visibil
 			if dash == 1 {
 				sArg = args[0]
 			}
-			sc, err := resolveScope(sArg)
+			sc, err := resolveScope(sArg, app)
 			if err != nil {
 				return err
 			}
@@ -161,4 +166,6 @@ org-level items, inner scopes overriding outer ones. Nesting ignores org visibil
 			return execve(path, args[dash:], env)
 		},
 	}
+	addAppFlag(c, &app)
+	return c
 }

@@ -22,10 +22,17 @@ var (
 	repoScope = scope.Scope{Org: "o", Repo: "r"}
 	envScope  = scope.Scope{Org: "o", Repo: "r", Env: "prod"}
 	orgScope  = scope.Scope{Org: "o"}
+
+	repoDependabot = scope.Scope{Org: "o", Repo: "r", Dependabot: true}
+	orgDependabot  = scope.Scope{Org: "o", Dependabot: true}
 )
 
 func base(s scope.Scope) string {
 	switch {
+	case s == orgDependabot:
+		return "orgs/o/dependabot"
+	case s == repoDependabot:
+		return "repos/o/r/dependabot"
 	case s.IsOrg():
 		return "orgs/o/actions"
 	case s.IsEnv():
@@ -55,7 +62,7 @@ func TestSealRoundTrip(t *testing.T) {
 }
 
 func TestSecretsAllScopes(t *testing.T) {
-	for _, s := range []scope.Scope{repoScope, envScope, orgScope} {
+	for _, s := range []scope.Scope{repoScope, envScope, orgScope, repoDependabot, orgDependabot} {
 		t.Run(s.String(), func(t *testing.T) {
 			f, c := newFake(t)
 			value := "p@ss word\nwith 'quotes' ✓"
@@ -100,6 +107,15 @@ func TestOrgSecretVisibility(t *testing.T) {
 	body := f.bodies[key+"SEL"]
 	if body["visibility"] != "selected" || !reflect.DeepEqual(body["selected_repository_ids"], []any{11.0, 12.0}) {
 		t.Errorf("selected body = %v", body)
+	}
+
+	if err := c.PutSecret(ctx, orgDependabot, "SEL", "x", store.Meta{Visibility: "selected", Repos: []string{"a", "b"}}); err != nil {
+		t.Fatal(err)
+	}
+	body = f.bodies["PUT /orgs/o/dependabot/secrets/SEL"]
+	// The Dependabot API takes the IDs as strings.
+	if body["visibility"] != "selected" || !reflect.DeepEqual(body["selected_repository_ids"], []any{"11", "12"}) {
+		t.Errorf("dependabot selected body = %v", body)
 	}
 
 	err := c.PutSecret(ctx, orgScope, "BAD", "x", store.Meta{Visibility: "selected", Repos: []string{"missing"}})

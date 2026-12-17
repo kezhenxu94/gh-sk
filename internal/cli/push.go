@@ -18,6 +18,7 @@ import (
 
 type pushOpts struct {
 	all, prune, force, dryRun, secretsOnly, varsOnly bool
+	app                                              string
 }
 
 func (o *pushOpts) kinds() []store.Kind {
@@ -31,10 +32,10 @@ func (o *pushOpts) kinds() []store.Kind {
 }
 
 // targetScopes returns the scope argument, or every local scope with --all.
-func targetScopes(args []string, all bool) ([]scope.Scope, error) {
+func targetScopes(args []string, all bool, app string) ([]scope.Scope, error) {
 	if all {
-		if len(args) > 0 {
-			return nil, errors.New("--all takes no scope argument")
+		if err := checkAll(args, app); err != nil {
+			return nil, err
 		}
 		items, err := listAll(st, "")
 		if err != nil {
@@ -59,7 +60,7 @@ func targetScopes(args []string, all bool) ([]scope.Scope, error) {
 	if len(args) == 1 {
 		sArg = args[0]
 	}
-	sc, err := resolveScope(sArg)
+	sc, err := resolveScope(sArg, app)
 	return []scope.Scope{sc}, err
 }
 
@@ -111,9 +112,12 @@ func describe(a pusher.Action, r map[string]remote.Entry) string {
 // run plans (and unless dryRun, applies) every scope/kind; it returns an
 // error when anything failed or drifted.
 func run(o *pushOpts, args []string, apply bool) error {
-	scopes, err := targetScopes(args, o.all)
+	scopes, err := targetScopes(args, o.all, o.app)
 	if err != nil {
 		return err
+	}
+	if o.varsOnly && !o.all && scopes[0].Dependabot {
+		return errDependabotVars
 	}
 	rc, err := newRemote()
 	if err != nil {
@@ -126,6 +130,9 @@ func run(o *pushOpts, args []string, apply bool) error {
 	for _, sc := range scopes {
 		fmt.Fprintln(stdout, sc)
 		for _, kind := range o.kinds() {
+			if kind == store.Variable && sc.Dependabot {
+				continue
+			}
 			local, err := localItems(kind, sc)
 			if err != nil {
 				errs = append(errs, err)
@@ -168,6 +175,7 @@ func addScopeFlags(c *cobra.Command, o *pushOpts) {
 	c.Flags().BoolVar(&o.secretsOnly, "secrets-only", false, "only secrets")
 	c.Flags().BoolVar(&o.varsOnly, "vars-only", false, "only variables")
 	c.MarkFlagsMutuallyExclusive("secrets-only", "vars-only")
+	addAppFlag(c, &o.app)
 }
 
 func statusCmd() *cobra.Command {
@@ -204,7 +212,7 @@ GitHub but not in the local store are reported, and deleted with --prune.`,
 
 func pullCmd() *cobra.Command {
 	var force bool
-	var secretsFile string
+	var app, secretsFile string
 	c := &cobra.Command{
 		Use:   "pull [scope]",
 		Short: "Copy Actions variables from GitHub into the local store (secrets cannot be read back)",
@@ -215,11 +223,17 @@ secrets on GitHub that are not in the local store are written to a dotenv file
 with empty values; fill them in and run ` + "`gh sk import -f FILE`" + ` to track them.`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
-			scopes, err := targetScopes(args, false)
+			sArg := ""
+			if len(args) == 1 {
+				sArg = args[0]
+			}
+			sc, err := resolveScope(sArg, app)
 			if err != nil {
 				return err
 			}
-			sc := scopes[0]
+			if sc.Dependabot && secretsFile == "" {
+				return fmt.Errorf("%w, which cannot be read back; use -f FILE to list untracked names", errDependabotVars)
+			}
 			rc, err := newRemote()
 			if err != nil {
 				return err
@@ -228,6 +242,9 @@ with empty values; fill them in and run ` + "`gh sk import -f FILE`" + ` to trac
 				if err := writeSecretsTemplate(context.Background(), rc, sc, secretsFile); err != nil {
 					return err
 				}
+			}
+			if sc.Dependabot {
+				return nil
 			}
 			rem, err := rc.ListVars(context.Background(), sc)
 			if err != nil {
@@ -276,6 +293,7 @@ with empty values; fill them in and run ` + "`gh sk import -f FILE`" + ` to trac
 	}
 	c.Flags().BoolVar(&force, "force", false, "overwrite variables changed locally since the last sync")
 	c.Flags().StringVarP(&secretsFile, "secrets-file", "f", "", "write untracked secret names to this new dotenv file")
+	addAppFlag(c, &app)
 	return c
 }
 

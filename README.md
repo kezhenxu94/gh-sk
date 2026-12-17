@@ -2,7 +2,7 @@
 
 English | [简体中文](README.zh-CN.md)
 
-A [gh](https://cli.github.com) extension. GitHub Actions secrets are write-only; `gh sk` keeps them (and Actions variables)
+A [gh](https://cli.github.com) extension. GitHub Actions secrets are write-only; `gh sk` keeps them (plus Dependabot secrets and Actions variables)
 in the macOS Keychain or a [gopass](https://github.com/gopasspw/gopass) store as the
 source of truth and pushes them to GitHub.
 
@@ -24,6 +24,11 @@ Auth: whatever `gh` is logged in with (or `GH_TOKEN`). Needs `repo` scope, plus
 | org | `github.com/my-org` |
 | repo | `github.com/my-org/my-repo` |
 | environment | `github.com/my-org/my-repo/env/production` |
+| Dependabot (org or repo) | `github.com/my-org/@dependabot`, `github.com/my-org/my-repo/@dependabot` |
+
+`--app dependabot` (`-a`) selects the Dependabot scope of an org or repo, e.g.
+`gh sk push my-org/my-repo --app dependabot`. Without it, `push`, `status`, `get` etc. act on
+Actions only; `--all` covers both. Dependabot has secrets only: no variables or environments.
 
 `github.com/` is optional on the command line. When the scope is omitted it is the
 current repository, resolved like `gh` does: `GH_REPO`, `gh repo set-default`, then
@@ -69,6 +74,7 @@ gh sk set my-org/my-repo NPM_TOKEN                # prompts (hidden); or pipe th
 gh sk set DATABASE_URL -b 'postgres://…'           # current repo; -b ends up in shell history
 gh sk set my-org ORG_TOKEN --visibility selected --repos api,web
 gh sk set my-org/my-repo/env/prod REGION --var
+gh sk set NPM_TOKEN --app dependabot              # Dependabot secret of the current repo
 gh sk import my-org/my-repo -f .env               # bulk load
 gh sk ls                                          # current repo: names + sync state, never values
 gh sk ls --all                                    # every scope in the keychain

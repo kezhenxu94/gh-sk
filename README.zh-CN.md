@@ -2,7 +2,7 @@
 
 [English](README.md) | 简体中文
 
-一个 [gh](https://cli.github.com) 扩展。GitHub Actions 的 secret 只能写入、无法读回；`gh sk` 把它们（以及 Actions 变量）
+一个 [gh](https://cli.github.com) 扩展。GitHub Actions 的 secret 只能写入、无法读回；`gh sk` 把它们（以及 Dependabot secret 和 Actions 变量）
 保存在 macOS 钥匙串（Keychain）或 [gopass](https://github.com/gopasspw/gopass) 存储中作为唯一可信来源，并推送到 GitHub。
 
 ## 安装
@@ -22,6 +22,10 @@ gh extension install kezhenxu94/gh-sk   # 支持 macOS 和 Linux（amd64、arm64
 | 组织 | `github.com/my-org` |
 | 仓库 | `github.com/my-org/my-repo` |
 | 环境 | `github.com/my-org/my-repo/env/production` |
+| Dependabot（组织或仓库） | `github.com/my-org/@dependabot`、`github.com/my-org/my-repo/@dependabot` |
+
+`--app dependabot`（`-a`）选择组织或仓库的 Dependabot 作用域，例如 `gh sk push my-org/my-repo --app dependabot`。
+不指定时，`push`、`status`、`get` 等只处理 Actions；`--all` 两者都包含。Dependabot 只有 secret，没有变量和环境。
 
 命令行中 `github.com/` 前缀可省略。省略作用域时使用当前仓库，解析方式与 `gh` 相同：
 依次为 `GH_REPO`、`gh repo set-default`、git remote。
@@ -60,6 +64,7 @@ gh sk set my-org/my-repo NPM_TOKEN                # 隐藏输入提示；也可�
 gh sk set DATABASE_URL -b 'postgres://…'           # 当前仓库；-b 的值会留在 shell 历史中
 gh sk set my-org ORG_TOKEN --visibility selected --repos api,web
 gh sk set my-org/my-repo/env/prod REGION --var
+gh sk set NPM_TOKEN --app dependabot              # 当前仓库的 Dependabot secret
 gh sk import my-org/my-repo -f .env               # 批量导入
 gh sk ls                                          # 当前仓库：名称与同步状态，从不显示值
 gh sk ls --all                                    # 钥匙串中的所有作用域

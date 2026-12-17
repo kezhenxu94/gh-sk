@@ -1,5 +1,6 @@
 // Package scope parses GitHub-like scope paths such as
 // github.com/org, github.com/org/repo and github.com/org/repo/env/name.
+// Dependabot secrets of an org or repo live under a trailing /@dependabot.
 package scope
 
 import (
@@ -14,10 +15,16 @@ import (
 
 const host = "github.com"
 
+// dependabot is the path element of Dependabot scopes. "@" is not allowed in
+// repository names, so it cannot be mistaken for one.
+const dependabot = "@dependabot"
+
 type Scope struct {
 	Org  string
 	Repo string
 	Env  string
+	// Dependabot selects the org's or repo's Dependabot secrets instead of Actions.
+	Dependabot bool
 }
 
 func (s Scope) IsOrg() bool  { return s.Repo == "" }
@@ -31,6 +38,9 @@ func (s Scope) String() string {
 	}
 	if s.Env != "" {
 		p += "/env/" + s.Env
+	}
+	if s.Dependabot {
+		p += "/" + dependabot
 	}
 	return p
 }
@@ -47,12 +57,35 @@ func Parse(s string) (Scope, error) {
 	switch {
 	case len(parts) == 1:
 		return Scope{Org: parts[0]}, nil
+	case len(parts) == 2 && parts[1] == dependabot:
+		return Scope{Org: parts[0], Dependabot: true}, nil
+	case len(parts) == 3 && parts[2] == dependabot:
+		return Scope{Org: parts[0], Repo: parts[1], Dependabot: true}, nil
 	case len(parts) == 2:
 		return Scope{Org: parts[0], Repo: parts[1]}, nil
 	case len(parts) == 4 && parts[2] == "env":
 		return Scope{Org: parts[0], Repo: parts[1], Env: parts[3]}, nil
 	}
-	return Scope{}, fmt.Errorf("invalid scope %q: want github.com/<org>[/<repo>[/env/<environment>]]", s)
+	return Scope{}, fmt.Errorf("invalid scope %q: want github.com/<org>[/<repo>[/env/<environment>]] or github.com/<org>[/<repo>]/@dependabot", s)
+}
+
+// WithApp applies an --app value to s; "" keeps the app of the scope path.
+func (s Scope) WithApp(app string) (Scope, error) {
+	switch app {
+	case "":
+	case "actions":
+		if s.Dependabot {
+			return Scope{}, fmt.Errorf("--app actions conflicts with scope %s", s)
+		}
+	case "dependabot":
+		if s.IsEnv() {
+			return Scope{}, errors.New("--app dependabot does not apply to environments")
+		}
+		s.Dependabot = true
+	default:
+		return Scope{}, fmt.Errorf("invalid --app %q: want actions or dependabot", app)
+	}
+	return s, nil
 }
 
 // Current resolves the repository like gh does: GH_REPO, `gh repo set-default`,

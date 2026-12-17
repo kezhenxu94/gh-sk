@@ -223,6 +223,7 @@ func addPushCountingRemote(t *testing.T, dir string, git func(string, ...string)
 func TestGopass(t *testing.T) {
 	g, dir := newTestGopass(t)
 	testStore(t, g, "github.com/o/r/env/prod")
+	testStore(t, g, "github.com/o/r/@dependabot")
 
 	// Values round-trip exactly, which raw gopass secrets would not.
 	for _, v := range []string{"no newline", "trailing\n", "crlf\r\nline\r\n", "", "kind: github-variable"} {
